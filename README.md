@@ -76,7 +76,14 @@ docker compose port app2 9000
 docker compose logs --tail=20 gateway
 ```
 
-Neither port command should print a forwarding address for the backend. To bind the gateway to HTTP port 80 instead, set `FRONTEND_PORT=80` in your shell before starting Compose and use `http://127.0.0.1`. In the gateway logs, `status` is the final HTTP status sent to the browser. `upstream_status` can show more than one attempt when a request is retried.
+Neither port command should print a forwarding address for the backend. On a machine where port 9000 was free before starting the lab, compare these two requests (on Windows use `curl.exe`).
+
+```sh
+curl -i --connect-timeout 2 http://127.0.0.1:8080/healthz
+curl -i --connect-timeout 2 http://127.0.0.1:9000/healthz
+```
+
+The gateway URL should return HTTP 200 and the backend name. The direct connection to port 9000 should be refused. To bind the gateway to HTTP port 80 instead, set `FRONTEND_PORT=80` in your shell before starting Compose and use `http://127.0.0.1`. In the gateway logs, `status` is the final HTTP status sent to the browser. `upstream_status` can show more than one attempt when a request is retried.
 
 In the browser, open **F12 → Network → Fetch/XHR**, then click **Send 10 requests**. Select a request and compare the response body with its `X-Backend` header. Check **Console** for page errors. On Windows, `curl.exe -i http://127.0.0.1:8080/healthz` also displays the status, headers and JSON.
 
@@ -100,7 +107,16 @@ On Windows, use `py` if that is your Python command. When finished, run `docker 
 
 ## Test evidence
 
-[Open the test runs](https://github.com/Adeno2003/Multi-Subnet-Network-Topology-Load-Balancer-Implementation/actions/workflows/verify.yml) · [Automated checks](.github/workflows/verify.yml)
+| Check | Measured result |
+| --- | --- |
+| Health and routing | The Nginx configuration check passed. The gateway returned HTTP 200 from app1 at `/healthz`. |
+| Round robin | Ten requests alternated from app1 to app2. Each backend served five. |
+| Least connections | While app1 held a four-second request open, app2 served all four short requests. |
+| Failover and recovery | With app2 stopped, app1 served all ten requests with HTTP 200. After app2 restarted, each backend served five of the next ten. |
+| Isolation | A client on the public subnet reached the gateway. Direct connections from that client to either private backend were blocked. The Docker host refused a connection to `127.0.0.1:9000`. |
+| Browser | Chrome displayed ten result rows and ten HTTP 200 responses with zero page or console errors. Selecting least connections and sending one request displayed app2, matching the response header. |
+
+[Passing GitHub Actions run](https://github.com/Adeno2003/Multi-Subnet-Network-Topology-Load-Balancer-Implementation/actions/runs/48936303473) · [Download the results, screenshot and routing logs](https://github.com/Adeno2003/Multi-Subnet-Network-Topology-Load-Balancer-Implementation/actions/runs/48936303473/artifacts/16600900589) · [Automated checks](.github/workflows/verify.yml)
 
 ## References
 
