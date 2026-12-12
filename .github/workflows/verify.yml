@@ -1,0 +1,44 @@
+name: Network topology QA
+on:
+  push:
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  topology:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both subnets
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait -d
+          docker compose exec -T gateway nginx -t
+      - name: Check traffic, isolation and recovery
+        run: |
+          mkdir -p qa-output
+          python3 qa/verify.py qa-output/network.json
+      - name: Check browser output
+        run: |
+          python3 -m venv /tmp/subnet-browser
+          /tmp/subnet-browser/bin/pip install --disable-pip-version-check playwright==1.58.0
+          /tmp/subnet-browser/bin/python qa/browser.py
+      - name: Save routing logs
+        if: always()
+        run: |
+          mkdir -p qa-output
+          docker compose ps --all > qa-output/services.txt
+          docker compose logs --no-color > qa-output/routing.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: network-qa
+          path: qa-output/
+      - name: Stop stack
+        if: always()
+        run: docker compose down

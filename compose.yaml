@@ -1,0 +1,43 @@
+x-app: &app
+  build: ./app
+  networks: [private_subnet]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/healthz', timeout=2).read()"]
+    interval: 3s
+    timeout: 2s
+    retries: 10
+
+services:
+  app1:
+    <<: *app
+    environment:
+      NODE_NAME: app1
+  app2:
+    <<: *app
+    environment:
+      NODE_NAME: app2
+  gateway:
+    image: nginx:1.28-alpine
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks: [public_subnet, private_subnet]
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
+
+networks:
+  public_subnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${PUBLIC_CIDR:-172.28.10.0/24}
+  private_subnet:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PRIVATE_CIDR:-172.28.20.0/24}
