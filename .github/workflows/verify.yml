@@ -23,6 +23,17 @@ jobs:
         run: |
           mkdir -p qa-output
           python3 qa/verify.py qa-output/network.json
+      - name: Verify the backend port stays closed on the host
+        run: |
+          python3 - <<'PY'
+          import errno
+          import socket
+          with socket.socket() as client:
+              client.settimeout(2)
+              result = client.connect_ex(("127.0.0.1", 9000))
+          assert result == errno.ECONNREFUSED, result
+          print("PASS host_backend_port: localhost:9000 refused the connection")
+          PY
       - name: Check browser output
         run: |
           python3 -m venv /tmp/subnet-browser
